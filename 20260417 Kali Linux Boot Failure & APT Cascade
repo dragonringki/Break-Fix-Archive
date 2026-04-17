@@ -1,0 +1,90 @@
+Incident Report: Kali Linux Boot Failure & APT Cascade
+
+Overview
+
+OS: Kali Linux (Rolling).
+
+Trigger: Disabling Secure Boot and running a system update.
+
+Impact: Total system lock. Inability to boot into GUI. Package manager frozen.
+
+1. Symptoms Identified
+
+Kernel Panic: VFS: Unable to mount root fs on unknown-block(0,0).
+
+GUI Failure: Black screen when starting lightdm.
+
+Hardware Warning: x86/cpu: VMX (outside TXT) disabled by BIOS.
+
+APT Lock: 438 packages held back ("Not Upgraded").
+
+DPKG Error: Overwrite conflict for pyinstaller-hooks-contrib.
+
+2. Root Cause Analysis
+
+Storage/Hardware Conflict: Toggling Secure Boot reset BIOS flags. This altered SATA modes and disabled Virtualization (VT-x), causing the Kernel Panic.
+
+Package Collision: Two Python packages attempted to claim the same directory path, freezing the apt database.
+
+Race Condition: The Plymouth boot animation (splash) conflicted with the display driver, causing the black screen during GUI hand-off.
+
+3. Resolution Steps
+
+Phase 1: Hardware & Boot Recovery
+
+Entered BIOS/UEFI.
+
+Enabled Intel Virtualization Technology (VT-x).
+
+Booted system using an older, stable kernel via GRUB Advanced Options.
+
+Accessed root shell.
+
+Phase 2: Package Management Repair
+
+Bypassed apt logic to force file installation using low-level dpkg.
+
+sudo dpkg -i --force-overwrite /var/cache/apt/archives/pyinstaller-hooks-contrib_2025.11-1_all.deb
+
+
+Rebuilt the broken dependency tree.
+
+sudo apt --fix-broken install
+sudo dpkg --configure -a
+
+
+Forced aggressive resolution of the 438 held packages.
+
+sudo apt dist-upgrade -y
+
+
+Phase 3: GUI Stabilization & Cleanup
+
+Identified driver race condition (GUI loaded successfully when bypassed via Recovery Mode Ctrl+D).
+
+Disabled the Plymouth boot animation.
+
+sudo nano /etc/default/grub
+# Changed: GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"
+# To: GRUB_CMDLINE_LINUX_DEFAULT="quiet"
+
+
+Rebuilt boot images and synced the bootloader.
+
+sudo update-initramfs -u -k all
+sudo update-grub
+
+
+Removed orphaned dependencies to secure the fix.
+
+sudo apt autoremove -y
+sudo apt clean
+
+
+4. Operational Takeaways
+
+Always check BIOS state changes when encountering sudden unknown-block errors.
+
+Use dpkg --force-overwrite to clear isolated apt collisions, but immediately follow with --fix-broken install.
+
+Disable visual boot elements (splash) during display driver troubleshooting to view raw output.
